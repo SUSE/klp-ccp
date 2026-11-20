@@ -48,6 +48,8 @@ for f in			\
 	ipa_clones.py		\
 	klp_policy.py		\
 	mod_symvers.py		\
+	symbol_entry.py		\
+	symbol_source.py	\
 	target_mod_elf.py
 do
     install -m 644 "%{src_suse_klp_policy}/$f" \
@@ -80,4 +82,6 @@ livepatches.
 %{dst_suse_klp_policy}/ipa_clones.py
 %{dst_suse_klp_policy}/klp_policy.py
 %{dst_suse_klp_policy}/mod_symvers.py
+%{dst_suse_klp_policy}/symbol_entry.py
+%{dst_suse_klp_policy}/symbol_source.py
 %{dst_suse_klp_policy}/target_mod_elf.py
