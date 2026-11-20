@@ -45,6 +45,7 @@ make
 install -d %{buildroot}%{_libdir}/klp-ccp/lp-creation-python-policy/suse
 for f in			\
 	__init__.py		\
+	db_source.py		\
 	elf_source.py		\
 	ipa_clones.py		\
 	klp_policy.py		\
@@ -81,6 +82,7 @@ livepatches.
 %files policy-suse-klp
 %dir %{dst_suse_klp_policy}
 %{dst_suse_klp_policy}/__init__.py
+%{dst_suse_klp_policy}/db_source.py
 %{dst_suse_klp_policy}/elf_source.py
 %{dst_suse_klp_policy}/ipa_clones.py
 %{dst_suse_klp_policy}/klp_policy.py
