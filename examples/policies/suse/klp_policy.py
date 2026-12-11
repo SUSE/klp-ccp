@@ -489,7 +489,7 @@ class KlpPolicy(ccp.LpCreationPolicyAbc):
                 if not 'STB_GLOBAL' in bindings and not 'STB_WEAK' in bindings:
                     warnings.append(
                         ccp.LpCreationPolicyWarning(
-                            'expected STB_GLOBAL or STB_LOCAL binding'
+                            'expected STB_GLOBAL or STB_WEAK binding'
                             ' for symbol \"' + function_name + '\" in ELF \"' +
                             self._cfg_patched_obj_filename + '\"',
                             critical=True
@@ -685,7 +685,7 @@ class KlpPolicy(ccp.LpCreationPolicyAbc):
                 if not 'STB_GLOBAL' in bindings and not 'STB_WEAK' in bindings:
                     warnings.append(
                         ccp.LpCreationPolicyWarning(
-                            'expected STB_GLOBAL or STB_LOCAL binding'
+                            'expected STB_GLOBAL or STB_WEAK binding'
                             ' for symbol \"' + object_name + '\" in ELF \"' +
                             self._cfg_patched_obj_filename + '\"',
                             critical=True
