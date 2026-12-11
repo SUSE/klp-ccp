@@ -44,4 +44,7 @@ class ModuleSymvers:
             if record[1] in self.symvers:
                 raise ValueError('multiple exports of \"' + record[1] +
                                  '\" found in Module.symvers')
-            self.symvers[record[1]] = os.path.basename(record[2])
+            # The name of the module, normalized like the patched
+            # object's name: dashes and underscores are the same.
+            self.symvers[record[1]] = \
+                os.path.basename(record[2]).translate({ord("-"): ord("_")})
