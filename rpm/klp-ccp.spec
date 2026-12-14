@@ -45,9 +45,14 @@ make
 install -d %{buildroot}%{_libdir}/klp-ccp/lp-creation-python-policy/suse
 for f in			\
 	__init__.py		\
+	db_source.py		\
+	elf_source.py		\
 	ipa_clones.py		\
 	klp_policy.py		\
 	mod_symvers.py		\
+	symbol_entry.py		\
+	symbol_source.py	\
+	symbol_source_factory.py	\
 	target_mod_elf.py
 do
     install -m 644 "%{src_suse_klp_policy}/$f" \
@@ -77,7 +82,12 @@ livepatches.
 %files policy-suse-klp
 %dir %{dst_suse_klp_policy}
 %{dst_suse_klp_policy}/__init__.py
+%{dst_suse_klp_policy}/db_source.py
+%{dst_suse_klp_policy}/elf_source.py
 %{dst_suse_klp_policy}/ipa_clones.py
 %{dst_suse_klp_policy}/klp_policy.py
 %{dst_suse_klp_policy}/mod_symvers.py
+%{dst_suse_klp_policy}/symbol_entry.py
+%{dst_suse_klp_policy}/symbol_source.py
+%{dst_suse_klp_policy}/symbol_source_factory.py
 %{dst_suse_klp_policy}/target_mod_elf.py

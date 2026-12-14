@@ -44,7 +44,9 @@ class TargetModElf:
                     continue
                 if len(line) != 2:
                     raise ValueError('malformed .modinfo \"depends\" entry')
-                self.modinfo_deps = line[1].split(',')
+                # Normalized like the patched object's name.
+                self.modinfo_deps = [dep.translate({ord("-"): ord("_")})
+                                     for dep in line[1].split(',')]
                 break
             if self.modinfo_deps is None:
                 raise ValueError('no \"depends\" entry in .modinfo')
