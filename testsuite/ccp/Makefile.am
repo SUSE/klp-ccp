@@ -332,6 +332,12 @@ EXTRA_DIST = ccp.exp				\
 	obj-init-replacement-4.c	\
 	obj-init-replacement-4.h	\
 	obj-init-replacement-4.c.expected	\
+	patched-fun-inline-1.c		\
+	patched-fun-inline-1.c.expected	\
+	patched-fun-inline-2.c		\
+	patched-fun-inline-2.c.expected	\
+	patched-fun-inline-3.c		\
+	patched-fun-inline-3.c.expected	\
 	simple.c				\
 	simple.c.expected			\
 	tag-decls-1.c				\
