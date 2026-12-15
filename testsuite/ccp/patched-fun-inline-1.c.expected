@@ -1,0 +1,44 @@
+/* klp-ccp: from testsuite/ccp/patched-fun-inline-1.c */
+extern int klpp_pe_f(int x)
+{
+	return x;
+}
+
+extern int klpp_pe_g(int x);
+
+int klpp_pe_g(int x)
+{
+	return x;
+}
+
+extern int klpp_pe_h(int x)
+{
+	return x;
+}
+
+extern __attribute__((noinline)) int klpp_pe_i(int x)
+{
+	return x;
+}
+
+extern int klpp_pe_j(int x)
+{
+	return x;
+}
+
+extern int klpp_pe_m(int x)
+{
+	return x;
+}
+
+static inline int klpp_ps_k(int x)
+{
+	return x;
+}
+
+int klpp_pu_l(int x)
+{
+	extern int klpp_pe_g(int x);
+
+	return klpp_pe_f(x) + klpp_pe_g(x) + klpp_pe_h(x) + klpp_pe_i(x) + klpp_pe_j(x) + klpp_pe_m(x) + klpp_ps_k(x);
+}

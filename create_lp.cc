@@ -6813,6 +6813,12 @@ void _conflicting_header_finder::operator()()
 	  // Any declaration having a 'static' storage class
 	  // will conflict with a (preceeding) 'extern'.
 	  _mark_headers_uneligible(di.declaration.get_tokens_range());
+	} else if (is_external && fdi->is_patched &&
+		   di.declaration.get_declaration_specifiers().is_inline()) {
+	  // The patched function's copy must get emitted out of
+	  // line, any 'inline' declaration would prevent that, c.f.
+	  // _lp_writer::_function_definition_drops_inline().
+	  _mark_headers_uneligible(di.declaration.get_tokens_range());
 	}
       }
     }
@@ -9046,18 +9052,21 @@ namespace
     static bool _function_definition_has_internal_linkage
 	(const function_definition_info &fdi) noexcept;
 
+    static bool _function_definition_drops_inline
+	(const function_definition_info &fdi) noexcept;
+
     _attr_removal_predicate _make_function_definition_attr_removal_predicate
-	(const bool internal_linkage);
+	(const bool internal_linkage, const bool drop_inline);
 
     bool _function_definition_attrs_need_removal
 	(const ast::declaration_specifiers &ds,
 	 const _attribute_specifier_lists &asls,
-	 const bool internal_linkage);
+	 const bool internal_linkage, const bool drop_inline);
 
     void _remove_function_definition_attrs
 	(const ast::declaration_specifiers &ds,
 	 const _attribute_specifier_lists &asls,
-	 const bool internal_linkage,
+	 const bool internal_linkage, const bool drop_inline,
 	 const pp_tokens_range &bounding_range,
 	 depreprocessor::transformed_input_chunk &tic);
 
@@ -9575,11 +9584,15 @@ bool _lp_writer::_emit(function_init_declarator_info &fidi,
       _apply_linkage_change_for_fun(fdi->sym_mod.new_linkage, false,
 				    l, ds, scs, tic);
       // The prototype's attributes attach to the live patch's copy of
-      // the function.
+      // the function. So does any gnu_inline attribute implied by an
+      // 'inline' function specifier.
+      const bool drop_inline = _function_definition_drops_inline(*fdi);
       _remove_function_definition_attrs
 	(ds, {id.get_asl_before(), id.get_asl_middle(), id.get_asl_after()},
-	 _function_definition_has_internal_linkage(*fdi),
+	 _function_definition_has_internal_linkage(*fdi), drop_inline,
 	 di.declaration.get_tokens_range(), tic);
+      if (drop_inline)
+	_remove_function_specifiers(ds, di.declaration.get_tokens_range(), tic);
     }
 
     _d.append(std::move(tic));
@@ -9766,9 +9779,12 @@ bool _lp_writer::_emit(function_definition_info &fdi,
 			     tic);
     _apply_linkage_change_for_fun(fdi.sym_mod.new_linkage, false,
 				  l, ds, scs, tic);
+    const bool drop_inline = _function_definition_drops_inline(fdi);
     _remove_function_definition_attrs(ds, {fd.get_asl()},
 			     _function_definition_has_internal_linkage(fdi),
-			     fd.get_tokens_range(), tic);
+			     drop_inline, fd.get_tokens_range(), tic);
+    if (drop_inline)
+      _remove_function_specifiers(ds, fd.get_tokens_range(), tic);
 
     for (const auto &di_in_fd : fdi.get_declarations()) {
       bool need_split = false;
@@ -9798,11 +9814,14 @@ bool _lp_writer::_emit(function_definition_info &fdi,
 	    } else if (!fi.externalize && referenced_fdi &&
 		       (referenced_fdi->fi.in_closure ||
 			referenced_fdi->is_patched) &&
-		       _function_definition_attrs_need_removal
-			 (ds_in_fd,
-			  {id.get_asl_before(), id.get_asl_middle(),
-			   id.get_asl_after()},
-			  _function_definition_has_internal_linkage(*referenced_fdi))) {
+		       ((_function_definition_drops_inline(*referenced_fdi) &&
+			 ds_in_fd.is_inline()) ||
+			_function_definition_attrs_need_removal
+			  (ds_in_fd,
+			   {id.get_asl_before(), id.get_asl_middle(),
+			    id.get_asl_after()},
+			   _function_definition_has_internal_linkage(*referenced_fdi),
+			   _function_definition_drops_inline(*referenced_fdi)))) {
 	      need_split = true;
 	    }
 	  },
@@ -9933,12 +9952,20 @@ bool _lp_writer::_emit(function_definition_info &fdi,
 		  (referenced_fdi->fi.in_closure ||
 		   referenced_fdi->is_patched)) {
 		const ast::init_declarator &id = fidi_in_fd.init_declarator;
+		const bool drop_inline =
+		  _function_definition_drops_inline(*referenced_fdi);
 		_remove_function_definition_attrs
 		  (ds_in_fd,
 		   {id.get_asl_before(), id.get_asl_middle(),
 		    id.get_asl_after()},
 		   _function_definition_has_internal_linkage(*referenced_fdi),
+		   drop_inline,
 		   di_in_fd.declaration.get_tokens_range(), decl_tic);
+		if (drop_inline) {
+		  _remove_function_specifiers
+		    (ds_in_fd, di_in_fd.declaration.get_tokens_range(),
+		     decl_tic);
+		}
 	      }
 
 	      _d.append(std::move(decl_tic));
@@ -10886,6 +10913,29 @@ bool _lp_writer::_function_definition_has_internal_linkage
   __builtin_unreachable();
 }
 
+// Whether a function definition emitted into the live patch must have
+// its 'inline' function specifiers and 'gnu_inline' attributes
+// removed, both from itself and from the prototypes referring to it.
+//
+// This is the case for patched functions whose live patch copy gets
+// external linkage, e.g. for a 'static inline' one made extern by the
+// policy: the copy must get emitted out of line, because it's
+// referenced by address from the live patch's function table and
+// possibly from other compilation units. But an 'extern inline'
+// definition with gnu_inline semantics -- and the Linux kernel
+// #defines 'inline' to include the gnu_inline attribute -- never
+// gets emitted out of line, and neither does a C99 inline definition
+// without any 'extern' declaration.
+//
+// Note that this doesn't apply to non-patched functions from the
+// closure: these either get internal linkage or are extern gnu_inline
+// always_inline ones, which are intentionally kept as they are.
+bool _lp_writer::_function_definition_drops_inline
+	(const function_definition_info &fdi) noexcept
+{
+  return fdi.is_patched && !_function_definition_has_internal_linkage(fdi);
+}
+
 // The predicate selecting the attributes to remove from function
 // definitions emitted into the live patch and from the prototypes
 // referring to them.
@@ -10906,14 +10956,23 @@ bool _lp_writer::_function_definition_has_internal_linkage
 // and externally_visible are removed only if the copy gets internal
 // linkage, where GCC would warn about them. Everything else describes
 // the body's code generation, the calling convention or call
-// semantics and remains correct for the copy.
+// semantics and remains correct for the copy. Finally, with
+// drop_inline set, c.f. _function_definition_drops_inline(),
+// gnu_inline gets removed along with the 'inline' function
+// specifiers. So does always_inline: GCC would warn about it on a
+// function not declared 'inline' and it doesn't make much sense on a
+// function which must get emitted out of line anyway.
 _lp_writer::_attr_removal_predicate _lp_writer::
-_make_function_definition_attr_removal_predicate(const bool internal_linkage)
+_make_function_definition_attr_removal_predicate(const bool internal_linkage,
+						 const bool drop_inline)
 {
-  return [this, internal_linkage](const ast::attribute &attr) {
+  return [this, internal_linkage, drop_inline](const ast::attribute &attr) {
     const pp_tokens &toks = _ai.atu.get_pp_result().get_pp_tokens();
     const std::string name =
       _normalize_attr_name(toks[attr.get_name_tok()].get_value());
+
+    if (drop_inline && _attr_in_set(name, {"always_inline", "gnu_inline"}))
+      return true;
 
     if (_attr_in_set(name, {
 	  "alias", "constructor", "destructor", "ifunc", "section", "symver",
@@ -10950,29 +11009,33 @@ _make_function_definition_attr_removal_predicate(const bool internal_linkage)
 bool _lp_writer::_function_definition_attrs_need_removal
 	(const ast::declaration_specifiers &ds,
 	 const _attribute_specifier_lists &asls,
-	 const bool internal_linkage)
+	 const bool internal_linkage, const bool drop_inline)
 {
   return _attrs_need_removal
     (ds, asls,
-     _make_function_definition_attr_removal_predicate(internal_linkage));
+     _make_function_definition_attr_removal_predicate(internal_linkage,
+						      drop_inline));
 }
 
 void _lp_writer::_remove_function_definition_attrs
 	(const ast::declaration_specifiers &ds,
 	 const _attribute_specifier_lists &asls,
-	 const bool internal_linkage,
+	 const bool internal_linkage, const bool drop_inline,
 	 const pp_tokens_range &bounding_range,
 	 depreprocessor::transformed_input_chunk &tic)
 {
   _remove_attrs(ds, asls,
-		_make_function_definition_attr_removal_predicate(internal_linkage),
+		_make_function_definition_attr_removal_predicate(internal_linkage,
+								 drop_inline),
 		bounding_range, tic);
 }
 
 // Remove the function specifiers, i.e. 'inline', from a function's
-// declaration specifiers for a make_pointer externalization: the
-// declared entity becomes a pointer variable and GCC would warn about
-// a variable declared 'inline'.
+// declaration specifiers. This is needed for a make_pointer
+// externalization: the declared entity becomes a pointer variable and
+// GCC would warn about a variable declared 'inline'. It's also needed
+// for patched functions made extern, c.f.
+// _function_definition_drops_inline().
 void _lp_writer::_remove_function_specifiers
 	(const ast::declaration_specifiers &ds,
 	 const pp_tokens_range &bounding_range,
@@ -10988,18 +11051,20 @@ void _lp_writer::_remove_function_specifiers
 
   ds.for_each_function_specifier
     ([&](const ast::function_specifier &fs) {
-       // Remove the specifier including the whitespace separating it
-       // from its neighbours: the preceding one if there is any
-       // within the bounding range, the trailing one otherwise.
+       // Remove the specifier together with all whitespace
+       // surrounding it and have a single whitespace get inserted
+       // in its place if there's anything preceding it. This is the
+       // same as what _set_storage_class() does for removing a
+       // storage class specifier. Removing the whitespace on one
+       // side only would leave a stray whitespace behind if an
+       // adjacent storage class specifier got removed as well,
+       // e.g. for "static inline" becoming "".
        pp_tokens_range r = fs.get_tokens_range();
-       if (r.begin != bounding_range.begin) {
-	 while (r.begin != bounding_range.begin && is_ws(r.begin - 1))
-	   --r.begin;
-       } else {
-	 while (r.end != bounding_range.end && is_ws(r.end))
-	   ++r.end;
-       }
-       tic.purge_subrange(r, false);
+       while (r.begin != bounding_range.begin && is_ws(r.begin - 1))
+	 --r.begin;
+       while (r.end != bounding_range.end && is_ws(r.end))
+	 ++r.end;
+       tic.purge_subrange(r, r.begin != bounding_range.begin);
      });
 }
 

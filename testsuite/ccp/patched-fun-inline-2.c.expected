@@ -1,0 +1,22 @@
+/* klp-ccp: from testsuite/ccp/patched-fun-inline-2.c */
+#define klpr_inline notrace
+
+#define notrace __attribute__((no_instrument_function))
+#define inline inline __attribute__((gnu_inline)) notrace
+
+extern klpr_inline int klpp_pe_f(int x);
+
+klpr_inline int klpp_pe_f(int x)
+{
+	return x;
+}
+
+static inline int klpp_ps_g(int x)
+{
+	return x;
+}
+
+int klpp_pu_h(int x)
+{
+	return klpp_pe_f(x) + klpp_ps_g(x);
+}
